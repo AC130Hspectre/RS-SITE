@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RS — SITE</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #000008;
+      overflow: hidden;
+      font-family: 'Courier New', Courier, monospace;
+    }
+
+    canvas { display: block; }
+
+    #hint {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(100, 210, 255, 0.75);
+      font-size: 12px;
+      letter-spacing: 5px;
+      text-transform: uppercase;
+      animation: pulse 2.5s ease-in-out infinite;
+      pointer-events: none;
+      transition: opacity 0.8s;
+    }
+    #hint.hidden { opacity: 0; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.25; }
+      50%       { opacity: 1; }
+    }
+
+    #phase-label {
+      position: fixed;
+      top: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(100, 210, 255, 0.6);
+      font-size: 10px;
+      letter-spacing: 6px;
+      text-transform: uppercase;
+      pointer-events: none;
+      transition: opacity 0.6s;
+    }
+
+    #menu-overlay {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+
+    .menu-label {
+      position: absolute;
+      color: #00e5ff;
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+      text-shadow: 0 0 8px #00e5ff, 0 0 20px rgba(0,150,255,0.6);
+      transition: color 0.3s, text-shadow 0.3s, opacity 0.5s;
+      cursor: default;
+    }
+    .menu-label.active {
+      pointer-events: all;
+      cursor: pointer;
+    }
+    .menu-label:hover {
+      color: #ffffff;
+      text-shadow: 0 0 12px #00e5ff, 0 0 30px rgba(0,200,255,0.9);
+    }
+
+    #progress-bar {
+      position: fixed;
+      right: 30px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 2px;
+      height: 120px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 2px;
+    }
+    #progress-fill {
+      width: 100%;
+      background: rgba(0, 220, 255, 0.7);
+      border-radius: 2px;
+      transition: height 0.1s;
+      box-shadow: 0 0 6px #00dcff;
+    }
+
+    #scanline {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.04) 2px,
+        rgba(0,0,0,0.04) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="hint">▼ &nbsp; scroll to explore &nbsp; ▼</div>
+<div id="phase-label">EARTH — OVERVIEW</div>
+<div id="menu-overlay"></div>
+<div id="progress-bar"><div id="progress-fill" style="height:0%"></div></div>
+<div id="scanline"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.162.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ─── SCENE SETUP ─────────────────────────────────────────────── */
+const canvas  = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.01, 1000);
+camera.position.set(0, 0, 7);
+camera.lookAt(0, 0, 0);
+
+/* ─── LIGHTING ────────────────────────────────────────────────── */
+const sun = new THREE.DirectionalLight(0xfff5e0, 2.5);
+sun.position.set(5, 3, 5);
+scene.add(sun);
+
+const ambient = new THREE.AmbientLight(0x112244, 0.6);
+scene.add(ambient);
+
+const rimLight = new THREE.DirectionalLight(0x4499ff, 0.5);
+rimLight.position.set(-4, 1, -3);
+scene.add(rimLight);
+
+/* ─── STARS ───────────────────────────────────────────────────── */
+function buildStars(count) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const r     = 180 + Math.random() * 120;
+    const theta = Math.random() * Math.PI * 2;
+    const phi   = Math.acos(2 * Math.random() - 1);
+    pos[i*3]   = r * Math.sin(phi) * Math.cos(theta);
+    pos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i*3+2] = r * Math.cos(phi);
+    const t = Math.random();
+    col[i*3]   = 0.7 + t * 0.3;
+    col[i*3+1] = 0.75 + t * 0.25;
+    col[i*3+2] = 0.85 + t * 0.15;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color',    new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({ size: 0.28, vertexColors: true, sizeAttenuation: true });
+  return new THREE.Points(geo, mat);
+}
+scene.add(buildStars(4000));
+
+/* ─── EARTH ───────────────────────────────────────────────────── */
+const earthGeo = new THREE.SphereGeometry(1, 64, 64);
+
+// Procedural earth shader (no external textures needed)
+const earthMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime:         { value: 0 },
+    uSunDir:       { value: sun.position.clone().normalize() },
+    uCloudOpacity: { value: 1.0 },
+    uAtmosphere:   { value: 1.0 },
+  },
+  vertexShader: `
+    varying vec2  vUv;
+    varying vec3  vNormal;
+    varying vec3  vWorldPos;
+    void main() {
+      vUv       = uv;
+      vNormal   = normalize(normalMatrix * normal);
+      vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform vec3  uSunDir;
+    uniform float uCloudOpacity;
+    uniform float uAtmosphere;
+    varying vec2  vUv;
+    varying vec3  vNormal;
+    varying vec3  vWorldPos;
+
+    /* ── cheap hash & noise ── */
+    float hash(vec2 p) {
+      p = fract(p * vec2(127.1, 311.7));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f*f*(3.0-2.0*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+                 mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      float v=0.0, a=0.5;
+      for(int i=0;i<6;i++){ v+=a*noise(p); p*=2.1; a*=0.5; }
+      return v;
+    }
+
+    void main() {
+      vec2 uv  = vUv;
+      vec3 N   = normalize(vNormal);
+      vec3 L   = normalize(uSunDir);
+      float diff = max(dot(N, L), 0.0);
+
+      /* land mask via fbm */
+      float land = fbm(uv * 4.5 + vec2(0.3, 0.7));
+      land = smoothstep(0.44, 0.52, land);
+
+      /* polar ice */
+      float lat   = abs(uv.y - 0.5) * 2.0;
+      float polar = smoothstep(0.75, 0.92, lat);
+
+      /* elevation noise for terrain texture */
+      float elev = fbm(uv * 18.0 + vec2(1.2, 3.4)) * 0.5
+                 + fbm(uv * 8.0)  * 0.5;
+
+      vec3 ocean    = mix(vec3(0.04,0.12,0.32), vec3(0.06,0.22,0.48), elev);
+      vec3 lowland  = mix(vec3(0.12,0.26,0.08), vec3(0.22,0.38,0.12), elev);
+      vec3 highland = mix(vec3(0.28,0.22,0.15), vec3(0.45,0.38,0.28), elev);
+      vec3 snow     = vec3(0.92, 0.95, 1.0);
+
+      float highMask = smoothstep(0.55, 0.72, elev);
+      vec3  terrainCol = mix(lowland, highland, highMask);
+      terrainCol = mix(terrainCol, snow, smoothstep(0.78, 0.88, elev));
+
+      vec3 surfaceCol = mix(ocean, terrainCol, land);
+      surfaceCol      = mix(surfaceCol, snow, polar);
+
+      /* specular on ocean */
+      vec3  V     = normalize(-vWorldPos);
+      vec3  H     = normalize(L + V);
+      float spec  = pow(max(dot(N,H),0.0), 64.0) * (1.0-land) * 0.6;
+
+      /* cloud layer */
+      float clouds = fbm(uv * 6.0 + vec2(uTime*0.004, 0.0));
+      clouds       = smoothstep(0.48, 0.62, clouds);
+      float cloudLit = mix(0.6, 1.0, diff);
+      vec3  cloudCol  = vec3(cloudLit);
+
+      vec3 col = surfaceCol * (diff * 0.85 + 0.18) + vec3(spec);
+      col      = mix(col, cloudCol, clouds * uCloudOpacity);
+
+      /* night-side city glow */
+      float night   = 1.0 - smoothstep(-0.05, 0.18, dot(N, L));
+      float cityNoise = fbm(uv * 22.0) * land;
+      vec3  cityGlow  = vec3(0.9,0.7,0.3) * cityNoise * 0.18 * night;
+      col += cityGlow;
+
+      /* atmosphere rim */
+      float rim = 1.0 - max(dot(N, normalize(-vWorldPos)), 0.0);
+      rim = pow(rim, 3.5);
+      vec3 atmColor = mix(vec3(0.1,0.35,1.0), vec3(0.05,0.18,0.6), rim);
+      col = mix(col, atmColor, rim * 0.55 * uAtmosphere);
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+});
+
+const earth = new THREE.Mesh(earthGeo, earthMat);
+// Orient so Everest (lat≈28°N, lon≈87°E) faces camera (+Z axis)
+// Rotate Y by -87° and tilt X by -28°
+earth.rotation.y = -1.518;   // -87° → lon 87°E faces +Z
+earth.rotation.x = -0.488;   // -28° → lat 28°N faces +Z
+scene.add(earth);
+
+/* ─── ATMOSPHERE HALO ──────────────────────────────────────────── */
+const atmoGeo = new THREE.SphereGeometry(1.06, 64, 64);
+const atmoMat = new THREE.ShaderMaterial({
+  transparent: true,
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: { uOpacity: { value: 1.0 } },
+  vertexShader: `
+    varying vec3 vNormal;
+    void main() {
+      vNormal = normalize(normalMatrix * normal);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uOpacity;
+    varying vec3 vNormal;
+    void main() {
+      float intensity = pow(0.72 - dot(vNormal, vec3(0,0,1)), 2.5);
+      gl_FragColor = vec4(0.15, 0.5, 1.0, intensity * uOpacity);
+    }
+  `,
+});
+const atmosphere = new THREE.Mesh(atmoGeo, atmoMat);
+earth.add(atmosphere);
+
+/* ─── EVEREST TERRAIN ─────────────────────────────────────────── */
+const terrainSize = 2.2;
+const terrainSegs = 128;
+const terrainGeo  = new THREE.PlaneGeometry(terrainSize, terrainSize, terrainSegs, terrainSegs);
+
+// Build heightmap
+const posAttr = terrainGeo.attributes.position;
+for (let i = 0; i < posAttr.count; i++) {
+  const x = posAttr.getX(i) / (terrainSize * 0.5);
+  const y = posAttr.getY(i) / (terrainSize * 0.5);
+  const d = Math.sqrt(x*x + y*y);
+  // Main peak
+  const peak = Math.exp(-d * d * 5.5) * 0.55;
+  // Ridge to the left
+  const ridge1 = Math.exp(-((x+0.28)*(x+0.28)*8 + (y-0.05)*(y-0.05)*3)) * 0.32;
+  // Southeast ridge
+  const ridge2 = Math.exp(-((x-0.18)*(x-0.18)*6 + (y+0.22)*(y+0.22)*4)) * 0.28;
+  // Broad base
+  const base    = Math.max(0, 0.12 - d * 0.14);
+  // Noise-like micro detail (deterministic)
+  const nx = Math.sin(x * 31.7 + y * 17.3) * 0.5 + Math.sin(x * 13.1 - y * 27.9) * 0.5;
+  const detail = nx * 0.025 * (1 - d * 0.5);
+  posAttr.setZ(i, peak + ridge1 + ridge2 + base + detail);
+}
+terrainGeo.computeVertexNormals();
+
+const terrainMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uSunDir:  { value: sun.position.clone().normalize() },
+    uOpacity: { value: 0.0 },
+    uSnow:    { value: 1.0 },
+    uMorph:   { value: 0.0 },
+  },
+  transparent: true,
+  vertexShader: `
+    varying vec3 vPos;
+    varying vec3 vNormal;
+    uniform float uMorph;
+    void main() {
+      vPos    = position;
+      vNormal = normalize(normalMatrix * normal);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform vec3  uSunDir;
+    uniform float uOpacity;
+    uniform float uSnow;
+    varying vec3  vPos;
+    varying vec3  vNormal;
+
+    float hash2(vec2 p){
+      p=fract(p*vec2(127.1,311.7)); p+=dot(p,p+45.32); return fract(p.x*p.y);
+    }
+    float noise2(vec2 p){
+      vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),
+                 mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y);
+    }
+    float fbm2(vec2 p){ float v=0.,a=.5; for(int i=0;i<5;i++){v+=a*noise2(p);p*=2.1;a*=.5;} return v; }
+
+    void main() {
+      vec3  N    = normalize(vNormal);
+      vec3  L    = normalize(uSunDir);
+      float diff = max(dot(N, L), 0.0) * 0.85 + 0.15;
+
+      float h = vPos.z;
+      float slope = 1.0 - abs(dot(N, vec3(0,0,1)));
+
+      vec3 rockLow  = vec3(0.30, 0.25, 0.20);
+      vec3 rockHigh = vec3(0.48, 0.44, 0.40);
+      vec3 snowCol  = vec3(0.93, 0.96, 1.00);
+      vec3 iceCol   = vec3(0.72, 0.87, 0.98);
+
+      float t     = smoothstep(0.0, 0.55, h);
+      vec3  rock  = mix(rockLow, rockHigh, t);
+      float snowMask = smoothstep(0.25, 0.42, h) * smoothstep(0.85, 0.5, slope);
+      snowMask   = mix(snowMask, 1.0, uSnow * smoothstep(0.18, 0.28, h));
+      vec3  col  = mix(rock, mix(snowCol, iceCol, slope * 0.5), snowMask);
+
+      /* micro detail */
+      float detail = fbm2(vPos.xy * 22.0) * 0.12;
+      col += vec3(detail * 0.5);
+
+      col *= diff;
+
+      gl_FragColor = vec4(col, uOpacity);
+    }
+  `,
+});
+
+const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+terrain.rotation.x = -Math.PI / 2; // lie flat
+terrain.position.set(0, -0.1, 0);
+terrain.visible = false;
+scene.add(terrain);
+
+/* ─── CLOUD PLANE (over terrain) ─────────────────────────────── */
+const cloudPlaneGeo = new THREE.PlaneGeometry(terrainSize * 1.3, terrainSize * 1.3, 1, 1);
+const cloudPlaneMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  uniforms: {
+    uTime:    { value: 0 },
+    uOpacity: { value: 0.0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform float uOpacity;
+    varying vec2  vUv;
+    float hash(vec2 p){p=fract(p*vec2(127.1,311.7));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+    float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<6;i++){v+=a*noise(p);p*=2.1;a*=.5;}return v;}
+    void main(){
+      vec2 uv = vUv + vec2(uTime * 0.01, uTime * 0.007);
+      float c = fbm(uv * 3.5);
+      c = smoothstep(0.40, 0.68, c);
+      /* fade at edges */
+      vec2 d = abs(vUv - 0.5) * 2.0;
+      float edge = 1.0 - smoothstep(0.6, 1.0, max(d.x,d.y));
+      gl_FragColor = vec4(0.95, 0.97, 1.0, c * edge * uOpacity);
+    }
+  `,
+});
+const cloudPlane = new THREE.Mesh(cloudPlaneGeo, cloudPlaneMat);
+cloudPlane.rotation.x = -Math.PI / 2;
+cloudPlane.position.set(0, 0.28, 0);
+cloudPlane.visible = false;
+scene.add(cloudPlane);
+
+/* ─── GEAR ────────────────────────────────────────────────────── */
+const MENU_ITEMS = ['HOME', 'ABOUT', 'SERVICES', 'PORTFOLIO', 'CONTACT', 'BLOG', 'GALLERY', 'PRESS'];
+const NUM_TEETH  = MENU_ITEMS.length;
+
+function buildGearShape(rInner, rRoot, rTip, teeth) {
+  const shape     = new THREE.Shape();
+  const step      = (Math.PI * 2) / teeth;
+  const halfTooth = step * 0.18;
+
+  for (let i = 0; i < teeth; i++) {
+    const a = i * step - Math.PI / 2;
+    if (i === 0) {
+      shape.moveTo(Math.cos(a - step * 0.38) * rRoot, Math.sin(a - step * 0.38) * rRoot);
+    } else {
+      shape.lineTo(Math.cos(a - step * 0.38) * rRoot, Math.sin(a - step * 0.38) * rRoot);
+    }
+    shape.lineTo(Math.cos(a - halfTooth) * rTip,  Math.sin(a - halfTooth) * rTip);
+    shape.lineTo(Math.cos(a + halfTooth) * rTip,  Math.sin(a + halfTooth) * rTip);
+    shape.lineTo(Math.cos(a + step * 0.38) * rRoot, Math.sin(a + step * 0.38) * rRoot);
+  }
+  shape.closePath();
+
+  // Inner hole
+  const hole = new THREE.Path();
+  for (let i = 0; i <= 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    if (i === 0) hole.moveTo(Math.cos(a) * rInner, Math.sin(a) * rInner);
+    else          hole.lineTo(Math.cos(a) * rInner, Math.sin(a) * rInner);
+  }
+  shape.holes.push(hole);
+  return shape;
+}
+
+const gearShape = buildGearShape(0.35, 0.85, 1.05, NUM_TEETH);
+const gearGeo   = new THREE.ExtrudeGeometry(gearShape, { depth: 0.12, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 3 });
+
+const gearMat = new THREE.MeshStandardMaterial({
+  color:     0x112233,
+  metalness: 0.95,
+  roughness: 0.18,
+  emissive:  new THREE.Color(0x001833),
+  emissiveIntensity: 0.5,
+});
+const gear = new THREE.Mesh(gearGeo, gearMat);
+gear.rotation.x = -Math.PI / 2;
+gear.position.set(0, -0.18, 0);
+gear.visible = false;
+scene.add(gear);
+
+// Gear edge glow ring
+const glowRingGeo = new THREE.TorusGeometry(1.06, 0.015, 16, 128);
+const glowRingMat = new THREE.MeshBasicMaterial({ color: 0x00aaff });
+const glowRing = new THREE.Mesh(glowRingGeo, glowRingMat);
+glowRing.rotation.x = -Math.PI / 2;
+glowRing.position.set(0, -0.12, 0);
+glowRing.visible = false;
+scene.add(glowRing);
+
+// Hub cylinder
+const hubGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.26, 32);
+const hubMat = new THREE.MeshStandardMaterial({ color: 0x0a1e33, metalness: 0.9, roughness: 0.2, emissive: 0x001122 });
+const hub    = new THREE.Mesh(hubGeo, hubMat);
+hub.position.set(0, 0, 0);
+hub.visible = false;
+scene.add(hub);
+
+/* ─── MENU LABELS ─────────────────────────────────────────────── */
+const overlay = document.getElementById('menu-overlay');
+const labelEls = MENU_ITEMS.map((name, i) => {
+  const el = document.createElement('div');
+  el.className = 'menu-label';
+  el.textContent = name;
+  el.dataset.index = i;
+  el.addEventListener('click', () => console.log('Navigate to:', name));
+  overlay.appendChild(el);
+  return el;
+});
+
+/* ─── SCROLL STATE ────────────────────────────────────────────── */
+let scrollTarget  = 0;
+let scrollCurrent = 0;
+let hasScrolled   = false;
+
+const hint         = document.getElementById('hint');
+const phaseLabel   = document.getElementById('phase-label');
+const progressFill = document.getElementById('progress-fill');
+
+window.addEventListener('wheel', (e) => {
+  scrollTarget += e.deltaY * 0.0008;
+  scrollTarget  = Math.max(0, Math.min(1, scrollTarget));
+  if (!hasScrolled) { hasScrolled = true; hint.classList.add('hidden'); }
+});
+
+// Touch support
+let lastTouchY = null;
+window.addEventListener('touchstart', (e) => { lastTouchY = e.touches[0].clientY; });
+window.addEventListener('touchmove',  (e) => {
+  if (lastTouchY === null) return;
+  const dy = lastTouchY - e.touches[0].clientY;
+  scrollTarget += dy * 0.003;
+  scrollTarget  = Math.max(0, Math.min(1, scrollTarget));
+  lastTouchY    = e.touches[0].clientY;
+  if (!hasScrolled) { hasScrolled = true; hint.classList.add('hidden'); }
+  e.preventDefault();
+}, { passive: false });
+
+/* ─── HELPERS ─────────────────────────────────────────────────── */
+function lerp(a, b, t)       { return a + (b - a) * t; }
+function clamp(v, lo, hi)    { return Math.max(lo, Math.min(hi, v)); }
+function smoothstep(lo, hi, t) {
+  t = clamp((t - lo) / (hi - lo), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+function easeInOut(t)        { return t < 0.5 ? 2*t*t : -1+(4-2*t)*t; }
+
+// Project 3D point to 2D screen
+function toScreen(pos3d) {
+  const v = pos3d.clone().project(camera);
+  return {
+    x: ( v.x * 0.5 + 0.5) * window.innerWidth,
+    y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+    z: v.z,
+  };
+}
+
+/* ─── PHASES ──────────────────────────────────────────────────── */
+// 0.00 – 0.35 : GLOBE  (rotate to Everest + zoom)
+// 0.35 – 0.65 : TERRAIN (close up, clouds dissolve)
+// 0.65 – 1.00 : GEAR    (terrain → gear, menu appears)
+
+const PHASE_GLOBE   = [0.00, 0.35];
+const PHASE_TERRAIN = [0.35, 0.65];
+const PHASE_GEAR    = [0.65, 1.00];
+
+function phaseT(p, bounds) {
+  return clamp((p - bounds[0]) / (bounds[1] - bounds[0]), 0, 1);
+}
+
+const clock = new THREE.Clock();
+
+/* ─── ANIMATION LOOP ──────────────────────────────────────────── */
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = clock.getDelta();
+  const time  = clock.getElapsedTime();
+
+  // Smooth scroll
+  scrollCurrent += (scrollTarget - scrollCurrent) * 0.06;
+  const p = scrollCurrent;
+
+  const tGlobe   = phaseT(p, PHASE_GLOBE);
+  const tTerrain = phaseT(p, PHASE_TERRAIN);
+  const tGear    = phaseT(p, PHASE_GEAR);
+
+  earthMat.uniforms.uTime.value = time;
+  cloudPlaneMat.uniforms.uTime.value = time;
+
+  /* ── GLOBE PHASE ────────────────────────────────────────────── */
+  if (tGlobe < 1) {
+    // Slow auto-rotation decreases as we start scrolling
+    const autoSpin = (1 - Math.min(p * 5, 1)) * delta * 0.08;
+    earth.rotation.y += autoSpin;
+  }
+
+  // Earth opacity: fades when terrain takes over
+  const earthOpacity = 1 - smoothstep(0.3, 0.7, tTerrain);
+  earthMat.uniforms.uAtmosphere.value = earthOpacity;
+  atmoMat.uniforms.uOpacity.value = earthOpacity;
+  earth.visible = earthOpacity > 0.01;
+
+  // Camera zoom toward Everest (front of globe = +Z after our orientation)
+  const tGlobeE = easeInOut(tGlobe);
+  const globeZoom = lerp(7.0, 2.8, tGlobeE);
+
+  // Y tilt as we approach (look slightly up at northern hemisphere)
+  const globeY = lerp(0, 0.22, tGlobeE);
+
+  /* ── TERRAIN PHASE ──────────────────────────────────────────── */
+  const tTerrainE = easeInOut(tTerrain);
+  const showTerrain = tTerrain > 0;
+
+  if (showTerrain) {
+    terrain.visible   = true;
+    cloudPlane.visible = true;
+  }
+
+  terrainMat.uniforms.uOpacity.value = smoothstep(0, 0.35, tTerrain);
+  // Clouds fade out in second half of terrain phase
+  const cloudOpacity = 1 - smoothstep(0.3, 0.8, tTerrain);
+  cloudPlaneMat.uniforms.uOpacity.value = cloudOpacity * smoothstep(0, 0.3, tTerrain);
+  // Earth clouds fade too
+  earthMat.uniforms.uCloudOpacity.value = 1 - smoothstep(0.0, 0.5, tTerrain);
+
+  // Camera for terrain: move from close-globe to overhead
+  const terrainCamY   = lerp(1.2,  3.2,  tTerrainE);
+  const terrainCamZ   = lerp(1.4, -0.1,  tTerrainE);
+  const terrainLookY  = lerp(0.0, -0.1,  tTerrainE);
+
+  /* ── GEAR PHASE ─────────────────────────────────────────────── */
+  const tGearE = easeInOut(tGear);
+  const showGear = tGear > 0;
+
+  if (showGear) {
+    gear.visible    = true;
+    glowRing.visible = true;
+    hub.visible     = true;
+    terrain.visible  = tGear < 0.95;
+  } else {
+    gear.visible     = false;
+    glowRing.visible = false;
+    hub.visible      = false;
+  }
+
+  // Terrain fades as gear appears
+  if (tGear > 0) {
+    terrainMat.uniforms.uOpacity.value = 1 - smoothstep(0, 0.45, tGear);
+    cloudPlaneMat.uniforms.uOpacity.value = 0;
+  }
+
+  // Gear rotation
+  const gearSpin = tGear > 0 ? time * 0.08 : 0;
+  gear.rotation.z     = gearSpin;
+  glowRing.rotation.z = gearSpin;
+  gear.position.y  = lerp(0, -0.18, tGearE);
+  hub.position.y   = lerp(0.02, 0.04, tGearE);
+
+  // Gear fade in
+  gearMat.opacity    = smoothstep(0, 0.4, tGear);
+  gearMat.transparent = true;
+  const gearEmissive  = smoothstep(0, 0.5, tGear);
+  gearMat.emissiveIntensity = gearEmissive * 0.8;
+  const glowIntensity = smoothstep(0, 0.5, tGear);
+  glowRingMat.color.setRGB(0, 0.67 * glowIntensity, glowIntensity);
+
+  /* ── CAMERA POSITION ────────────────────────────────────────── */
+  let camX, camY, camZ, lookX, lookY, lookZ;
+
+  if (p < PHASE_TERRAIN[0]) {
+    // Globe zoom
+    camX = 0;
+    camY = globeY;
+    camZ = globeZoom;
+    lookX = 0; lookY = 0; lookZ = 0;
+  } else if (p < PHASE_GEAR[0]) {
+    // Transition globe→terrain overhead
+    const tT = easeInOut(tTerrain);
+    camX = lerp(0,   0, tT);
+    camY = lerp(1.5, terrainCamY,  tT);
+    camZ = lerp(2.0, terrainCamZ,  tT);
+    lookX = 0; lookY = terrainLookY; lookZ = 0;
+  } else {
+    // Gear — slight overhead pull back
+    const tG = easeInOut(tGear);
+    camX = 0;
+    camY = lerp(3.2, 4.5, tG);
+    camZ = lerp(-0.1, 0.4, tG);
+    lookX = 0; lookY = lerp(-0.1, -0.08, tG); lookZ = 0;
+  }
+
+  camera.position.set(camX, camY, camZ);
+  camera.lookAt(lookX, lookY, lookZ);
+
+  /* ── MENU LABELS POSITIONING ────────────────────────────────── */
+  const menuVisible = tGear > 0.45;
+  const menuOpacity = smoothstep(0.45, 0.75, tGear);
+
+  MENU_ITEMS.forEach((_, i) => {
+    const el = labelEls[i];
+    el.style.opacity = menuOpacity;
+    if (menuOpacity > 0.05) el.classList.add('active');
+    else el.classList.remove('active');
+
+    const angle = (i / NUM_TEETH) * Math.PI * 2 + gearSpin;
+    // Tooth tip radius ≈ 1.05 in shape coords
+    const r = 1.22;
+    const wx = Math.cos(angle) * r;
+    const wz = Math.sin(angle) * r;
+    const pos3d = new THREE.Vector3(wx, -0.10, wz);
+    const screen = toScreen(pos3d);
+
+    if (screen.z < 1) {
+      el.style.left = screen.x + 'px';
+      el.style.top  = screen.y + 'px';
+    }
+  });
+
+  /* ── PHASE LABEL ────────────────────────────────────────────── */
+  if (p < 0.01)        phaseLabel.textContent = 'EARTH — OVERVIEW';
+  else if (p < 0.35)   phaseLabel.textContent = 'APPROACH — EVEREST';
+  else if (p < 0.65)   phaseLabel.textContent = 'MT. EVEREST — 8,849 M';
+  else                  phaseLabel.textContent = 'NAVIGATION — MENU';
+
+  // Progress bar
+  progressFill.style.height = (p * 100) + '%';
+
+  renderer.render(scene, camera);
+}
+
+/* ─── RESIZE ──────────────────────────────────────────────────── */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
