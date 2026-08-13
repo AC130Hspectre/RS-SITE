@@ -1,0 +1,64 @@
+/* ===== Viaggio di Nozze — stile stampa (A4) ===== */
+
+@page {
+  size: A4;
+  margin: 15mm 14mm;
+}
+
+@media print {
+  html, body {
+    background: #fff !important;
+    color: #000;
+    font-size: 11pt;
+  }
+
+  .no-print,
+  .site-header,
+  .print-button,
+  .site-footer,
+  .map-embed {
+    display: none !important;
+  }
+
+  .map-print-only {
+    display: block !important;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .card {
+    box-shadow: none;
+    border: 1px solid #ccc;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 0.6cm;
+  }
+
+  h1, h2, h3 {
+    color: #000;
+  }
+
+  a {
+    color: #000;
+    text-decoration: none;
+  }
+
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.75em;
+    color: #555;
+  }
+
+  .page-break {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .day-grid a {
+    border: 1px solid #ccc;
+  }
+}

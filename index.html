@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Viaggio di Nozze — Copertina</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/print.css" media="print">
+</head>
+<body>
+
+<header class="site-header no-print">
+  <div class="brand">&#128141; Viaggio di Nozze</div>
+  <nav>
+    <a href="index.html" class="active">Copertina</a>
+    <a href="info-generali.html">Info Generali</a>
+    <a href="giorni/giorno-01.html">Giorno 1</a>
+    <a href="giorni/giorno-02.html">Giorno 2</a>
+    <!-- Aggiungi qui un link per ogni nuova pagina giorno -->
+  </nav>
+</header>
+
+<main>
+
+  <section class="cover">
+    <h1>Sposi & Nozze &mdash; [Nome 1] &amp; [Nome 2]</h1>
+    <p class="subtitle">[Destinazione] &middot; [gg/mm/aaaa] &ndash; [gg/mm/aaaa]</p>
+    <button class="print-button no-print" onclick="window.print()">&#128424; Stampa questa pagina</button>
+  </section>
+
+  <div class="card">
+    <h2><span class="icon">&#128506;&#65039;</span>Mappa del viaggio</h2>
+    <p class="muted">
+      Mappa interattiva realizzata con <strong>Google My Maps</strong>: mostra tutte le tappe
+      e i tracciati dell'intero viaggio. Per crearla: vai su
+      <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">google.com/maps/d</a>,
+      crea una mappa, aggiungi una tappa per ogni notte/luogo e disegna le linee di trasferimento tra una tappa
+      e l'altra, poi copia il link di condivisione o il codice di embed qui sotto.
+    </p>
+
+    <div class="map-embed">
+      <!--
+        Sostituisci il src qui sotto con l'URL di embed della tua mappa Google My Maps:
+        Google My Maps -> menu (tre puntini) sulla mappa -> "Incorpora nel mio sito" -> copia il src dell'iframe.
+      -->
+      <iframe
+        src="https://www.google.com/maps/d/embed?mid=REPLACE_WITH_YOUR_MAP_ID"
+        title="Mappa del viaggio di nozze"
+        loading="lazy"
+        allowfullscreen>
+      </iframe>
+    </div>
+
+    <!--
+      Versione per la stampa: le mappe interattive non stampano. In Google My Maps usa
+      il menu -> "Stampa mappa" per generare un'immagine, salvala come assets/img/mappa-viaggio.png
+      e lascia questo blocco così com'è: comparirà solo quando la pagina viene stampata.
+    -->
+    <img
+      class="map-print-only"
+      src="assets/img/mappa-viaggio.png"
+      alt="Mappa statica del viaggio con tutte le tappe"
+      style="width:100%; border:1px solid #ccc; border-radius:10px;">
+  </div>
+
+  <div class="card">
+    <h2><span class="icon">&#128197;</span>Indice del viaggio</h2>
+    <p class="muted">Panoramica rapida: tocca un giorno per vedere trasferimenti, orari, attività e promemoria.</p>
+    <div class="day-grid">
+      <a href="info-generali.html"><span class="day-num">&#128196;</span>Info Generali</a>
+      <a href="giorni/giorno-01.html"><span class="day-num">Giorno 1</span>[Città/Tappa]</a>
+      <a href="giorni/giorno-02.html"><span class="day-num">Giorno 2</span>[Città/Tappa]</a>
+      <!-- Aggiungi qui un riquadro per ogni nuovo giorno -->
+    </div>
+  </div>
+
+</main>
+
+<footer class="site-footer no-print">
+  Sito privato di pianificazione &mdash; non condividere il link pubblicamente.
+</footer>
+
+</body>
+</html>
